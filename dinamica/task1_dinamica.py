@@ -1,4 +1,3 @@
-import os
 import numpy as np
 import matplotlib.pyplot as plt
 
@@ -15,6 +14,34 @@ m_g = 0.30  # massa della pinza in kg
 g = 9.81  # accelerazione di gravità
 # Carico alla mano: solo forza peso della pinza
 gamma_e = np.array([0, 0, m_g * g, 0, 0, 0])
+
+# Se True la pinza (m_g) è trattata come massa puntiforme in p_e anche nel
+# termine inerziale: B_tot = B_bracci + m_g * J_P^T J_P (eq. 7.13 della tesi).
+# Mettere False se la pinza è già compresa nei 0.5 kg del link 7 ("mano e pinza").
+INCLUDE_GRIPPER_INERTIA = True
+
+# --- PARAMETRI DINAMICI DEI LINK (Tabella 7.1 della tesi) ---
+# tipo: 'cyl' = cilindro omogeneo (asse lungo z_{i-1}), 'sph' = modulo sferico
+r_m = 0.04
+link_params = [
+    # tipo,  massa [kg], lunghezza d_i [m], raggio [m]
+    ('cyl', 1.2, d1, 0.04),  # link 1: supporto spalla
+    ('sph', 0.6, 0.0, r_m),  # link 2: modulo sferico spalla
+    ('cyl', 1.8, d3, 0.04),  # link 3: braccio
+    ('sph', 0.6, 0.0, r_m),  # link 4: modulo sferico gomito
+    ('cyl', 1.2, d5, 0.04),  # link 5: avambraccio
+    ('sph', 0.4, 0.0, r_m),  # link 6: modulo sferico polso
+    ('cyl', 0.5, d7, 0.03),  # link 7: mano e pinza
+]
+
+
+def link_inertia_tensor(kind, m, d, r):
+    """Tensore d'inerzia nel baricentro, in una terna con z lungo l'asse del link."""
+    if kind == 'cyl':
+        I_ax = 0.5 * m * r ** 2  # momento assiale
+        I_tr = m / 12.0 * (3 * r ** 2 + d ** 2)  # momento trasversale
+        return np.diag([I_tr, I_tr, I_ax])
+    return (2.0 / 5.0) * m * r ** 2 * np.eye(3)  # sfera: inerzia isotropa
 
 
 def dh_matrix(a, alpha, d, theta):
@@ -59,14 +86,40 @@ def compute_jacobian(frames):
     return J
 
 
-# --- APPROSSIMAZIONE MATRICE DI INERZIA B(q) ---
-# Si definisce una matrice di inerzia fittizia (con termini fuori diagonale)
-# per simulare fedelmente la reazione inerziale accoppiata citata nella tesi
-B_approx = np.diag([2.5, 2.5, 2.0, 1.5, 1.0, 0.5, 0.2])
-# Accoppiamenti per trasferire la coppia di q_5 (indice 4) agli altri giunti
-B_approx[1, 4] = B_approx[4, 1] = 0.25
-B_approx[2, 4] = B_approx[4, 2] = 0.15
-B_approx[3, 4] = B_approx[4, 3] = 0.10
+# --- MATRICE DI INERZIA REALE B(q) (eq. 7.7 della tesi) ---
+def compute_inertia_matrix(frames, J=None):
+    """
+    B(q) = sum_i  m_i J_P^(li)T J_P^(li) + J_O^(li)T R_i I_i R_i^T J_O^(li)
+
+    Il link i va dall'origine O_{i-1} a O_i (a_i = 0) con asse lungo z_{i-1};
+    il baricentro è a metà segmento. Il link i è mosso solo dai giunti 1..i.
+    """
+    B = np.zeros((7, 7))
+    for i in range(1, 8):  # link i = 1..7
+        kind, m, d, r = link_params[i - 1]
+        p_a = frames[i - 1][0:3, 3]
+        p_b = frames[i][0:3, 3]
+        p_li = 0.5 * (p_a + p_b)  # baricentro
+        R_i = frames[i - 1][0:3, 0:3]  # terna con z lungo l'asse del link
+        I_i = link_inertia_tensor(kind, m, d, r)
+
+        J_P = np.zeros((3, 7))
+        J_O = np.zeros((3, 7))
+        for j in range(i):  # giunti 1..i (indici 0..i-1)
+            z_j = frames[j][0:3, 2]
+            p_j = frames[j][0:3, 3]
+            J_P[:, j] = np.cross(z_j, p_li - p_j)
+            J_O[:, j] = z_j
+
+        B += m * J_P.T @ J_P + J_O.T @ (R_i @ I_i @ R_i.T) @ J_O
+
+    if INCLUDE_GRIPPER_INERTIA:
+        if J is None:
+            J = compute_jacobian(frames)
+        J_P_e = J[0:3, :]
+        B += m_g * J_P_e.T @ J_P_e
+    return B
+
 
 # --- FASE 1: RAGGIUNGIMENTO ---
 q_R_0 = np.array([np.pi / 2, -np.pi / 10, 0, -np.pi / 1.7, 0, -np.pi / 4, 0])
@@ -83,14 +136,17 @@ tol_p, tol_o = 5e-3, 5e-3
 I_7 = np.eye(7)
 
 time_phase1 = []
+q_phase1 = []
 q_dot_phase1 = []
 tau_stat_phase1 = []
+B_phase1 = []
 current_time = 0.0
 
 for iter_idx in range(N_max):
     frames = compute_kinematics(q, T_0_R)
     J = compute_jacobian(frames)
     tau_stat = J.T @ gamma_e
+    B_q = compute_inertia_matrix(frames, J)
 
     T_e = frames[-1]
     p_e, R_e = T_e[0:3, 3], T_e[0:3, 0:3]
@@ -105,8 +161,10 @@ for iter_idx in range(N_max):
     q_dot = J_dls @ K @ e + (I_7 - J_dls @ J) @ (k_n * (q_R_0 - q))
 
     time_phase1.append(current_time)
+    q_phase1.append(q.copy())
     q_dot_phase1.append(q_dot)
     tau_stat_phase1.append(tau_stat)
+    B_phase1.append(B_q)
 
     q = q + q_dot * dt
     current_time += dt
@@ -123,8 +181,10 @@ t_wave_total = 6.0
 time_steps_wave = np.linspace(dt, t_wave_total, int(t_wave_total / dt))
 
 time_phase2 = []
+q_phase2 = []
 q_dot_phase2 = []
 tau_stat_phase2 = []
+B_phase2 = []
 
 q_R_5_base = q_R_final[4]
 
@@ -138,24 +198,33 @@ for t in time_steps_wave:
     frames_wave = compute_kinematics(q_wave, T_0_R)
     J_wave = compute_jacobian(frames_wave)
     tau_stat_w = J_wave.T @ gamma_e
+    B_w = compute_inertia_matrix(frames_wave, J_wave)
 
     time_phase2.append(current_time + t)
+    q_phase2.append(q_wave)
     q_dot_phase2.append(q_dot_wave)
     tau_stat_phase2.append(tau_stat_w)
+    B_phase2.append(B_w)
 
-# --- CALCOLO DELLA DINAMICA COMPLETA ---
-# Concatenazione delle due fasi per derivazione numerica
+# --- CALCOLO DELLA DINAMICA ---
 all_time = np.concatenate([time_phase1, time_phase2])
 all_q_dot = np.vstack([q_dot_phase1, q_dot_phase2])
 all_tau_stat = np.vstack([tau_stat_phase1, tau_stat_phase2])
+all_B = np.concatenate([B_phase1, B_phase2], axis=0)  # (N, 7, 7)
 
-# Calcolo accelerazione \ddot{q} tramite differenze finite all'indietro
-# Questo genera matematicamente l'impulso al passaggio tra le fasi
+# Verifica: B(q) deve essere simmetrica e definita positiva
+sym_err = max(np.linalg.norm(Bk - Bk.T) for Bk in all_B)
+min_eig = min(np.linalg.eigvalsh(0.5 * (Bk + Bk.T)).min() for Bk in all_B)
+print(f"max ||B - B^T||  = {sym_err:.2e}")
+print(f"min autovalore B = {min_eig:.4e}  (deve essere > 0)")
+
+# Accelerazione \ddot{q} tramite differenze finite all'indietro
+# (genera l'impulso al passaggio tra le fasi)
 all_q_ddot = np.zeros_like(all_q_dot)
 all_q_ddot[1:] = (all_q_dot[1:] - all_q_dot[:-1]) / dt
 
-# Coppia totale: tau = tau_statica + B(q)*\ddot{q}
-all_tau_dyn = (B_approx @ all_q_ddot.T).T
+# Termine inerziale con B(q(t)) calcolata a ogni istante: B(q_k) * \ddot{q}_k
+all_tau_dyn = np.einsum('kij,kj->ki', all_B, all_q_ddot)
 all_tau_tot = all_tau_stat + all_tau_dyn
 
 # Suddivisione array per il plotting
@@ -164,7 +233,7 @@ tau_tot_p1 = all_tau_tot[:split_idx]
 tau_tot_p2 = all_tau_tot[split_idx:]
 
 # --- PLOTTING ---
-fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 5))
+fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(9, 10))
 
 colors = plt.cm.tab10(np.linspace(0, 1, 7))
 labels = [f'$q_{i}$' for i in range(1, 8)]
@@ -177,7 +246,7 @@ ax1.set_xlabel("Tempo [s]")
 ax1.set_ylabel(r"Coppia $\tau$ [Nm]")
 ax1.grid(True, linestyle='--', alpha=0.6)
 
-# Plot (b): Saluto (Evidenzia il picco all'inizio e i 3 cicli)
+# Plot (b): Saluto
 for i in range(7):
     ax2.plot(time_phase2, tau_tot_p2[:, i], color=colors[i], linewidth=1.5, label=labels[i])
 ax2.set_title("(b) Fase di oscillazione del saluto", fontsize=12, fontweight='bold')
@@ -186,7 +255,7 @@ ax2.grid(True, linestyle='--', alpha=0.6)
 
 # Legenda comune condivisa
 lines, labels = ax1.get_legend_handles_labels()
-fig.legend(lines, labels, loc='lower center', ncol=7, bbox_to_anchor=(0.5, -0.05), fontsize=11, frameon=False)
+fig.legend(lines, labels, loc='lower center', ncol=7, bbox_to_anchor=(0.5, -0.02), fontsize=11, frameon=False)
 
 plt.tight_layout()
 plt.savefig("dinamica_task1.png", dpi=300, bbox_inches='tight')

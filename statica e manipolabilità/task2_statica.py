@@ -21,10 +21,20 @@ T_0_R[0:3, 3] = [0, -y_offset, z_offset]
 T_0_L = np.eye(4)
 T_0_L[0:3, 3] = [0, y_offset, z_offset]
 
+# Parametri shaking (coerenti con task2.py e Cap. 4)
+A_s = 0.10
+f_s = 2.0
+a_shake_peak = (2 * np.pi * f_s) ** 2 * A_s  # ~15.79 m/s^2
+
 # Accelerazioni del task (m/s^2) [x, y, z]
 a_grasp = np.array([0.0, 0.0, 0.0])          # Statica (z=0)
 a_lift  = np.array([0.0, 0.0, 3.17])         # Sollevamento (accelerazione verticale)
-a_shake = np.array([3.35, 0.0, 3.35])        # Shaking (accelerazione diagonale nel piano XZ)
+a_shake = np.array([
+    a_shake_peak * np.cos(np.pi / 4),
+    0.0,
+    a_shake_peak * np.sin(np.pi / 4)
+])                                           # Shaking (~[11.17, 0.0, 11.17] m/s^2 nel piano XZ)
+
 
 def dh_matrix(a, alpha, d, theta):
     return np.array([
@@ -33,6 +43,7 @@ def dh_matrix(a, alpha, d, theta):
         [0,             np.sin(alpha),                  np.cos(alpha),                  d],
         [0,             0,                              0,                              1]
     ])
+
 
 def compute_kinematics(q, T_base):
     dh_table = [
@@ -51,6 +62,7 @@ def compute_kinematics(q, T_base):
         transforms.append(T_curr)
     return transforms
 
+
 def compute_jacobian(frames):
     J = np.zeros((6, 7))
     p_e = frames[-1][0:3, 3]
@@ -63,6 +75,7 @@ def compute_jacobian(frames):
         J[0:3, i] = J_P
         J[3:6, i] = J_O
     return J
+
 
 def compute_gamma_e(a_S):
     """
@@ -77,15 +90,16 @@ def compute_gamma_e(a_S):
     f_tot = 0.5 * forza_shaker + forza_pinza
     return np.array([f_tot[0], f_tot[1], f_tot[2], 0, 0, 0])
 
-# --- DEFINIZIONE DELLE POSTURE NELLE 3 FASI ---
-q_R_grasp = np.array([np.pi / 2, np.pi / 4, 0, -np.pi / 1.5, 0, -np.pi / 6, 0])
-q_L_grasp = np.array([-np.pi / 2, np.pi / 4, 0, -np.pi / 1.5, 0, -np.pi / 6, 0])
 
-q_R_lift = np.array([np.pi / 2, -np.pi / 8, 0, -np.pi / 2, 0, -np.pi / 8, 0])
-q_L_lift = np.array([-np.pi / 2, -np.pi / 8, 0, -np.pi / 2, 0, -np.pi / 8, 0])
+# --- DEFINIZIONE DELLE POSTURE NELLE 3 FASI (estratte da task2.py) ---
+q_R_grasp = np.array([-1.788514, -2.764087, -2.364146, -1.840586, -2.114695, -1.180515, -2.567280])  # [rad]
+q_L_grasp = np.array([-2.853392, -2.015836, -1.440604, -1.835677, -2.448715, -0.005811,  2.912047])  # [rad]
 
-q_R_shake = np.array([np.pi / 2, -np.pi / 6, 0, -np.pi / 2.5, 0, -np.pi / 6, 0])
-q_L_shake = np.array([-np.pi / 2, -np.pi / 6, 0, -np.pi / 2.5, 0, -np.pi / 6, 0])
+q_R_lift = np.array([-2.425637, -1.419111, -3.138401, -1.275871, -2.281310, -1.479190, -1.679364])   # [rad]
+q_L_lift = np.array([ 2.950606, -1.246588, -2.505831, -1.266358,  1.582665, -0.970939, -1.651816])   # [rad]
+
+q_R_shake = np.array([-2.468779, -1.618180,  2.967921, -1.644461, -2.259413, -1.451875, -1.439420])  # [rad]
+q_L_shake = np.array([ 2.859486, -1.466441, -2.580585, -1.637835,  1.925297, -1.082375, -1.910372])  # [rad]
 
 fasi = [
     ("Presa ($z=0$)", q_L_grasp, q_R_grasp, a_grasp),
@@ -131,7 +145,6 @@ labels = [f'$q_{i}$' for i in range(1, 8)]
 x = np.arange(len(labels))
 width = 0.35
 
-# Creiamo una figura con 3 righe e 1 colonna, ben bilanciata in altezza
 fig, (ax1, ax2, ax3) = plt.subplots(3, 1, figsize=(9, 12))
 
 # Pannello 1: Presa a terra

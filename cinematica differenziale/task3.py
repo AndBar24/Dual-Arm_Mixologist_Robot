@@ -177,7 +177,7 @@ while t <= T_lift + 1e-9:
 
 p_S_lift = p_S + np.array([0, 0, z_lift])
 u_shake = np.array([np.cos(np.pi / 4), 0, np.sin(np.pi / 4)])
-A_s, f_s, T_shake = 0.03, 2.0, 2.0
+A_s, f_s, T_shake = 0.10, 2.0, 2.0
 t = 0.0
 while t <= T_shake + 1e-9:
     p_S_t = p_S_lift + A_s * np.sin(2 * np.pi * f_s * t) * u_shake
@@ -404,6 +404,7 @@ print("-> Salvato: plot_versamento_start.png")
 
 # --- 8. PLOT 2: TRAIETTORIA E CONFIGURAZIONE A MASSIMA INCLINAZIONE ---
 k_pour = int(round((T_a + T_t + T_hold / 2) / dt_track))
+print("q_versamento = np.array([" + ", ".join(f"{x:.6f}" for x in q_hist[k_pour]) + "])")
 fig2 = plt.figure(figsize=(10, 8))
 ax2 = fig2.add_subplot(111, projection='3d')
 snapshot(ax2, k_pour)

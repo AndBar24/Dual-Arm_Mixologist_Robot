@@ -1,6 +1,13 @@
+"""
+Controllo di forza della presa bimanuale (Task 2, Cap. 9).
+Anello interno: CLIK con anticipo (eq. 9.19), cinematico. Contatto: molla lineare unilaterale k_c (eq. 9.3-9.4).
+Parametri aggiornati: A_s = 0.10 m, m_S = 0.6 kg (shaker pieno), f_d = 1.5 f_min.
+Pose di presa = quelle del Cap. 4 (non piu' ricalcolate con un CLIK a passo 0.05 s).
+"""
 import numpy as np
+import matplotlib.pyplot as plt
 
-# ---------------- geometria e DH (come task2.py) ----------------
+# ---------------- geometria e DH ----------------
 d1, d3, d5, d7 = 0.10, 0.35, 0.35, 0.15
 y_offset, z_offset = 0.45, 0.05
 
@@ -65,145 +72,110 @@ def sigma_dd(tau):
     return 60 * tau * (1 - tau) * (1 - 2 * tau)
 
 
-# ---------------- parametri cinematici (Capitolo 3) ----------------
-q_L_0 = np.array([-np.pi / 2, -np.pi / 10, 0, -np.pi / 1.7, 0, -np.pi / 4, 0])
-q_R_0 = np.array([np.pi / 2, -np.pi / 10, 0, -np.pi / 1.7, 0, -np.pi / 4, 0])
-K_P_GAIN, K_O_GAIN = 15.0, 5.0      # stessi guadagni del Task 1
+# ---------------- parametri cinematici (guadagni del Task 1, Cap. 4) ----------------
+K_P_GAIN, K_O_GAIN = 15.0, 5.0
 k_dls, k_n = 0.03, 0.5
 DT = 0.005
 
-# ---------------- task 2 ----------------
+# ---------------- Task 2 ----------------
 r_s = 0.04
 p_S = np.array([0.30, 0.0, 0.0])
 z_lift, T_lift = 0.55, 1.0
-A_s, f_s, T_shake = 0.03, 2.0, 2.0
+A_s, f_s, T_shake = 0.10, 2.0, 2.0          # A_s = 0.10 m
 u_shake = np.array([np.cos(np.pi / 4), 0.0, np.sin(np.pi / 4)])
-m_S = 0.5
+m_S = 0.6                                    # shaker pieno (Cap. 7 e 8)
 g0 = np.array([0.0, 0.0, -9.81])
-A_AX = {'L': np.array([0.0, -1.0, 0.0]), 'R': np.array([0.0, 1.0, 0.0])}   # assi di approccio
+A_AX = {'L': np.array([0.0, -1.0, 0.0]), 'R': np.array([0.0, 1.0, 0.0])}
+
+# pose di presa del Cap. 4 (gradi)
+Q_PRESA = {'L': np.radians([-163.49, -115.50, -82.54, -105.18, -140.30, -0.33, 166.85]),
+           'R': np.radians([-102.47, -158.37, -135.46, -105.46, -121.16, -67.64, -147.09])}
 
 # ---------------- contatto e forza ----------------
-k_c = 1e4            # N/m
+k_c = 1e4            # N/m (valore di progetto)
 mu = 0.5
 a_pk = (2 * np.pi * f_s) ** 2 * A_s * u_shake
-F_MIN = np.linalg.norm(m_S * (a_pk - g0)) / (2 * mu)     # ~6.8 N
-F_D = 10.0
-K_CED = 2e3          # rigidezza attiva lungo l'asse di presa
-S_MAX = 0.015        # saturazione correzione di forza [m]
+F_MIN = np.linalg.norm(m_S * (a_pk - g0)) / (2 * mu)      # eq. (9.5)
+F_D = round(1.5 * F_MIN, 1)                                # coefficiente di sicurezza 1.5
+K_CED = 2e3
+S_MAX = 0.015
+K_FP, K_FI = 5e-5, 5e-4
 
 
 def clik_step(q, q0, T_base, p_des, R_des, v_ff, dt, frames=None):
-    """Passo CLIK con feedforward lineare (v_ff) e omega_d = 0."""
     if frames is None:
         frames = compute_kinematics(q, T_base)
     T_e = frames[-1]
     p_e, R_e = T_e[0:3, 3], T_e[0:3, 0:3]
-    e_p = p_des - p_e
-    e_o = orientation_error(R_e, R_des)
-    v_ref = np.concatenate((v_ff + K_P_GAIN * e_p, K_O_GAIN * e_o))
+    v_ref = np.concatenate((v_ff + K_P_GAIN * (p_des - p_e), K_O_GAIN * orientation_error(R_e, R_des)))
     J = compute_jacobian(frames)
     J_dls = J.T @ np.linalg.inv(J @ J.T + (k_dls ** 2) * np.eye(6))
-    q_dot = J_dls @ v_ref + (np.eye(7) - J_dls @ J) @ (k_n * (q0 - q))
-    return q + q_dot * dt
+    return q + (J_dls @ v_ref + (np.eye(7) - J_dls @ J) @ (k_n * (q0 - q))) * dt
 
 
 _GRASP = None
 
 
 def get_grasp():
-    """Configurazioni di presa (fase di raggiungimento del Task 2) e trasformazioni di presa."""
+    """Configurazioni di presa del Cap. 4 e trasformazioni di presa nel sistema {S}."""
     global _GRASP
-    if _GRASP is not None:
-        return _GRASP
-    targets = {
-        'L': (p_S + np.array([0, r_s, 0]), np.array([0, -1.0, 0]), T_0_L, q_L_0),
-        'R': (p_S + np.array([0, -r_s, 0]), np.array([0, 1.0, 0]), T_0_R, q_R_0),
-    }
-    out = {}
-    for k, (p_g, a_k, T_b, q0) in targets.items():
-        s_k = np.array([0, 0, 1.0])
-        R_g = np.column_stack((np.cross(s_k, a_k), s_k, a_k))
-        q = q0.copy()
-        for _ in range(4000):
-            fr = compute_kinematics(q, T_b)
-            e_p = p_g - fr[-1][0:3, 3]
-            e_o = orientation_error(fr[-1][0:3, 0:3], R_g)
-            if np.linalg.norm(e_p) < 1e-4 and np.linalg.norm(e_o) < 1e-4:
-                break
-            q = clik_step(q, q0, T_b, p_g, R_g, np.zeros(3), 0.05, frames=fr)
-        out[k] = (q.copy(), compute_kinematics(q, T_b)[-1])
-    T_S0 = np.eye(4); T_S0[0:3, 3] = p_S
-    inv_S0 = np.linalg.inv(T_S0)
-    _GRASP = {
-        'q': {'L': out['L'][0], 'R': out['R'][0]},
-        'T_h': {'L': inv_S0 @ out['L'][1], 'R': inv_S0 @ out['R'][1]},
-        'd0': np.linalg.norm(out['L'][1][0:3, 3] - out['R'][1][0:3, 3]),
-    }
+    if _GRASP is None:
+        fL = compute_kinematics(Q_PRESA['L'], T_0_L)[-1]
+        fR = compute_kinematics(Q_PRESA['R'], T_0_R)[-1]
+        T_S0 = np.eye(4); T_S0[0:3, 3] = p_S
+        inv_S0 = np.linalg.inv(T_S0)
+        _GRASP = {'q': Q_PRESA, 'T_h': {'L': inv_S0 @ fL, 'R': inv_S0 @ fR},
+                  'd0': np.linalg.norm(fL[0:3, 3] - fR[0:3, 3])}
     return _GRASP
 
 
 def shaker_reference(t, t_move0, motion=True):
-    """Posa, velocita' e accelerazione (lineari) della terna oggetto."""
     zero = np.zeros(3)
     tm = t - t_move0
     if (not motion) or tm < 0:
         return p_S.copy(), zero, zero
     if tm <= T_lift:
         tau = tm / T_lift
-        pS = p_S + np.array([0, 0, z_lift * sigma_f(tau)])
-        vS = np.array([0, 0, z_lift * sigma_d(tau) / T_lift])
-        aS = np.array([0, 0, z_lift * sigma_dd(tau) / T_lift ** 2])
-        return pS, vS, aS
+        return (p_S + np.array([0, 0, z_lift * sigma_f(tau)]),
+                np.array([0, 0, z_lift * sigma_d(tau) / T_lift]),
+                np.array([0, 0, z_lift * sigma_dd(tau) / T_lift ** 2]))
     tp = tm - T_lift
     w = 2 * np.pi * f_s
     p_lift = p_S + np.array([0, 0, z_lift])
-    pS = p_lift + A_s * np.sin(w * tp) * u_shake
-    vS = A_s * w * np.cos(w * tp) * u_shake
-    aS = -A_s * w ** 2 * np.sin(w * tp) * u_shake
-    return pS, vS, aS
+    return (p_lift + A_s * np.sin(w * tp) * u_shake, A_s * w * np.cos(w * tp) * u_shake,
+            -A_s * w ** 2 * np.sin(w * tp) * u_shake)
 
 
-def simulate(scheme='pi', eps=0.0, K_FP=5e-5, K_FI=5e-4, K_ced=K_CED,
-             T_c=0.5, T_hold=0.0, motion=True, f_d=F_D, dt=DT):
-    """
-    Simulazione della presa bimanuale con controllo di forza.
-    scheme: 'cinematico' | 'cedevolezza' | 'pi'
-    eps   : variazione di diametro dello shaker [m] (ignota al controllore)
-    La forza di serraggio e' f_n = k_half * (W - d), con W = d0 + eps larghezza dello shaker
-    e d distanza effettiva tra le mani; k_half = k_c/2 (anello rigido) oppure k_eq/2 (cedevolezza).
-    """
+def simulate(scheme='pi', eps=0.0, K_FP=K_FP, K_FI=K_FI, K_ced=K_CED,
+             T_c=0.5, T_hold=0.0, motion=True, f_d=None, dt=DT):
+    """scheme: 'cinematico' | 'cedevolezza' | 'pi'.  eps: variazione del diametro dello shaker (ignota al controllore)."""
+    f_d = F_D if f_d is None else f_d
     G = get_grasp()
-    qL, qR = G['q']['L'].copy(), G['q']['R'].copy()
+    qL0, qR0 = G['q']['L'], G['q']['R']
+    qL, qR = qL0.copy(), qR0.copy()
     T_hL, T_hR = G['T_h']['L'], G['T_h']['R']
     W = G['d0'] + eps
 
-    k_half = k_c / 2
-    Delta = 0.0
+    k_half, Delta = k_c / 2, 0.0
     if scheme == 'cedevolezza':
         k_eq = K_ced * k_c / (K_ced + k_c)
-        k_half = k_eq / 2
-        Delta = f_d / k_eq
+        k_half, Delta = k_eq / 2, f_d / k_eq
 
     t_move0 = T_c + T_hold
     t_total = t_move0 + ((T_lift + T_shake) if motion else 0.0)
     n = int(round(t_total / dt))
     aL, aR = A_AX['L'], A_AX['R']
-
     s_prev, I_term = 0.0, 0.0
     log = {k: [] for k in ('t', 'f', 'f_ref', 's', 'M', 'd')}
 
     for k in range(n + 1):
         t = k * dt
         pS, vS, aS = shaker_reference(t, t_move0, motion)
-
-        # misura (posizioni effettive all'inizio del passo)
-        fr_L = compute_kinematics(qL, T_0_L)
-        fr_R = compute_kinematics(qR, T_0_R)
-        d = fr_L[-1][0, 3] * 0 + fr_L[-1][1, 3] - fr_R[-1][1, 3]
+        fr_L, fr_R = compute_kinematics(qL, T_0_L), compute_kinematics(qR, T_0_R)
+        d = fr_L[-1][1, 3] - fr_R[-1][1, 3]                  # distanza lungo l'asse di presa (y)
         f_n = max(k_half * (W - d), 0.0)
         f_ref = f_d * float(sigma_f(t / T_c))
 
-        # correzione lungo l'asse di presa
         if scheme == 'cinematico':
             s, s_dot = 0.0, 0.0
         elif scheme == 'cedevolezza':
@@ -213,21 +185,19 @@ def simulate(scheme='pi', eps=0.0, K_FP=5e-5, K_FI=5e-4, K_ced=K_CED,
             e_f = f_ref - f_n
             I_try = I_term + K_FI * e_f * dt
             s_try = K_FP * e_f + I_try
-            if abs(s_try) <= S_MAX:          # anti-windup: integra solo se non saturo
-                I_term = I_try
-                s = s_try
+            if abs(s_try) <= S_MAX:                           # anti-windup
+                I_term, s = I_try, s_try
             else:
                 s = float(np.clip(s_try, -S_MAX, S_MAX))
             s_dot = (s - s_prev) / dt if k > 0 else 0.0
         s_prev = s
 
-        # riferimenti delle mani
         T_S = np.eye(4); T_S[0:3, 3] = pS
         T_dL, T_dR = T_S @ T_hL, T_S @ T_hR
         p_cL, p_cR = T_dL[0:3, 3] + s * aL, T_dR[0:3, 3] + s * aR
-
-        qL = clik_step(qL, q_L_0, T_0_L, p_cL, T_dL[0:3, 0:3], vS + s_dot * aL, dt, frames=fr_L)
-        qR = clik_step(qR, q_R_0, T_0_R, p_cR, T_dR[0:3, 0:3], vS + s_dot * aR, dt, frames=fr_R)
+        # riferimento nel nullo: configurazione di presa q^(0) (eq. 4.22 / 9.19)
+        qL = clik_step(qL, qL0, T_0_L, p_cL, T_dL[0:3, 0:3], vS + s_dot * aL, dt, frames=fr_L)
+        qR = clik_step(qR, qR0, T_0_R, p_cR, T_dR[0:3, 0:3], vS + s_dot * aR, dt, frames=fr_R)
 
         log['t'].append(t); log['f'].append(f_n); log['f_ref'].append(f_ref)
         log['s'].append(s); log['d'].append(d)
@@ -242,3 +212,63 @@ def stats(res, t_from):
     m = res['t'] >= t_from
     f = res['f'][m]
     return f.min(), f.max(), np.sqrt(np.mean((f - F_D) ** 2)), res['M'][m].min()
+
+
+if __name__ == '__main__':
+    G = get_grasp()
+    k_eq = K_CED * k_c / (K_CED + k_c)
+    print(f"d0 = {G['d0']:.5f} m | f_min = {F_MIN:.2f} N (m_S = {m_S} kg, A_s = {A_s} m) | f_d = {F_D} N | "
+          f"Delta = f_d/k_eq = {1e3 * F_D / k_eq:.2f} mm | sensibilita' k_eq/2 = {k_eq / 2:.1f} N/mm... (N/m: {k_eq / 2:.0f})")
+    a_lift = z_lift * 5.7735 / T_lift ** 2
+    print(f"f_min sollevamento = {np.linalg.norm(m_S * (np.array([0, 0, a_lift]) - g0)) / (2 * mu):.2f} N")
+
+    res = {nm: simulate(nm) for nm in ('cinematico', 'cedevolezza', 'pi')}
+    names = {'cinematico': 'Presa cinematica', 'cedevolezza': 'Cedevolezza attiva', 'pi': 'Ibrido con PI'}
+    print("\n=== TABELLA 9.3 (t >= fine chiusura: sollevamento + shaking) ===")
+    rows = []
+    for nm, r in res.items():
+        fmin_, fmax_, rms, Mmin = stats(r, r['t_move0'])
+        sh = r['t'] >= r['t_move0'] + T_lift
+        print(f"{names[nm]:20s}: min fn {fmin_:6.2f} | max fn {fmax_:6.2f} | rms {rms:6.2f} | min M {Mmin:5.2f} "
+              f"| (shaking: fn {r['f'][sh].min():.2f}-{r['f'][sh].max():.2f}, M {r['M'][sh].min():.2f})")
+        rows.append(f"{names[nm]} & {fmin_:.2f} & {fmax_:.2f} & {rms:.2f} & {Mmin:.2f} \\\\")
+    print("Righe LaTeX:"); [print(x) for x in rows]
+
+    print("\n=== TABELLA 9.4 (forza a regime a fine chiusura, shaker fermo) ===")
+    rows4 = []
+    for eps in (-1e-3, 0.0, 1e-3):
+        rc = simulate('cedevolezza', eps=eps, motion=False, T_hold=1.5)
+        rp = simulate('pi', eps=eps, motion=False, T_hold=1.5)
+        pred = F_D + k_eq * eps / 2
+        print(f"eps = {1e3 * eps:+.0f} mm: cedevolezza prev. {pred:.2f} | sim {rc['f'][-1]:.2f} | PI sim {rp['f'][-1]:.2f}")
+        rows4.append(f"{1e3 * eps:+.0f} & {pred:.2f} & {rc['f'][-1]:.2f} & {rp['f'][-1]:.2f} \\\\")
+    print("Righe LaTeX:"); [print(x) for x in rows4]
+
+    # ---- grafici ----
+    r = res['pi']; t = r['t']
+    fig, (a1, a2) = plt.subplots(2, 1, figsize=(10, 7), sharex=True)
+    a1.plot(t, r['f'], 'k-', label='$f_n$ (PI)'); a1.plot(t, r['f_ref'], 'b--', label='$f_d(t)$')
+    a1.axhline(F_MIN, color='r', linestyle=':', label='$f_{min}$ (picco shaking)'); a1.set_ylabel('$f_n$ [N]'); a1.legend()
+    a2.plot(t, r['M'], 'g-'); a2.axhline(1.0, color='r', linestyle=':'); a2.set_ylabel('$M(t)$'); a2.set_xlabel('Tempo [s]')
+    for ax in (a1, a2):
+        ax.axvline(r['T_c'], color='k', linestyle=':', alpha=0.5); ax.axvline(r['t_move0'] + T_lift, color='k', linestyle=':', alpha=0.5)
+        ax.grid(True, linestyle='--', alpha=0.6)
+    a1.set_title('(a) Forza di serraggio'); a2.set_title("(b) Margine di aderenza")
+    plt.tight_layout(); plt.savefig('forza_task2.png', dpi=300, bbox_inches='tight')
+
+    fig, ax = plt.subplots(figsize=(10, 4.5))
+    for nm, st, col in (('cinematico', ':', 'gray'), ('cedevolezza', '--', 'b'), ('pi', '-', 'k')):
+        ax.plot(res[nm]['t'], res[nm]['f'], st, color=col, label=names[nm])
+    ax.axhline(F_D, color='g', linestyle='-.', alpha=0.6, label='$f_d$'); ax.axhline(F_MIN, color='r', linestyle=':', label='$f_{min}$')
+    ax.set_xlabel('Tempo [s]'); ax.set_ylabel('$f_n$ [N]'); ax.legend(); ax.grid(True, linestyle='--', alpha=0.6)
+    plt.tight_layout(); plt.savefig('forza_confronto.png', dpi=300, bbox_inches='tight')
+
+    eps_l = np.linspace(-1e-3, 1e-3, 5)
+    fc = [simulate('cedevolezza', eps=e, motion=False, T_hold=1.5)['f'][-1] for e in eps_l]
+    fp = [simulate('pi', eps=e, motion=False, T_hold=1.5)['f'][-1] for e in eps_l]
+    fig, ax = plt.subplots(figsize=(6, 4))
+    ax.plot(1e3 * eps_l, fc, 'o--', label='cedevolezza'); ax.plot(1e3 * eps_l, fp, 's-', label='PI')
+    ax.plot(1e3 * eps_l, F_D + k_eq * eps_l / 2, 'k:', label='previsione (9.11)')
+    ax.set_xlabel(r'$\varepsilon$ [mm]'); ax.set_ylabel('$f_n$ a regime [N]'); ax.legend(); ax.grid(True, linestyle='--', alpha=0.6)
+    plt.tight_layout(); plt.savefig('forza_tolleranza.png', dpi=300, bbox_inches='tight')
+    plt.show()

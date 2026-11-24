@@ -63,14 +63,13 @@ def plot_arm(frames, label):
             marker='o', markerfacecolor='white', markeredgecolor='black', markersize=5)
 
     # Disegna esplicitamente gli assi Z (in blu) per verificare l'orientamento
-    # Disegna esplicitamente gli assi Z (in blu) per verificare l'orientamento
-    for i, T in enumerate(frames[:-1]):
+    for i, T in enumerate(frames[:-1], start=1):
         p = T[0:3, 3]
         z_dir = T[0:3, 2] * 0.12
         ax.plot([p[0], p[0] + z_dir[0]], [p[1], p[1] + z_dir[1]], [p[2], p[2] + z_dir[2]],
                 color='blue', linewidth=1.0, zorder=4)
 
-        # Etichette z_i con sfondo bianco semi-trasparente
+        # Etichette z_i con sfondo bianco semi-trasparente (partendo da z1 a z7)
         ax.text(p[0] + z_dir[0] * 1.1, p[1] + z_dir[1] * 1.1, p[2] + z_dir[2] * 1.1,
                 f'z{i}', color='darkblue', fontsize=10, fontweight='bold',
                 bbox=dict(facecolor='white', edgecolor='none', alpha=0.7, pad=0.5))
@@ -97,7 +96,6 @@ def plot_arm(frames, label):
     ax.plot([wrist_pos[0], palm_center_global[0]],
             [wrist_pos[1], palm_center_global[1]],
             [wrist_pos[2], palm_center_global[2]], color='dimgray', linewidth=3.0)
-
     # Testo TCP spostato più in alto rispetto all'utensile
     tcp_pos = pts[-1]
     ax.text(tcp_pos[0], tcp_pos[1], tcp_pos[2] + 0.25, label, fontsize=10, fontweight='bold',

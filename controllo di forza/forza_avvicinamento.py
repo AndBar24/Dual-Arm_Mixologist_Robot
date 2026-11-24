@@ -4,7 +4,7 @@ import matplotlib.pyplot as plt
 # Avvicinamento 1D lungo l'asse di presa (xi positivo verso lo shaker, parete in xi = 0)
 k_c = 1e4
 v_a, gap = 0.05, 0.03                 # velocita' di approccio e distanza iniziale
-f_d, K, M_d = 10.0, 2e3, 1.0
+f_d, K, M_d = 21.4, 2e3, 1.0          # f_d = 1.5 f_min con f_min = 14.26 N (m_S = 0.6 kg, A_s = 0.10 m)
 k_eq = K * k_c / (K + k_c)
 Delta = f_d / k_eq                    # penetrazione comandata finale (stessa nei due casi)
 K_D = 2 * np.sqrt(M_d * K)            # smorzamento critico
@@ -20,7 +20,7 @@ def xi_ref_dot(tt):
     return v_a if (-gap + v_a * tt) < Delta else 0.0
 
 
-# --- caso A: anello di posizione rigido (PD con massa effettiva m_h, poco smorzato) ---
+# --- caso A: anello di posizione rigido (massa efficace m_h, rigidezza K_rig: valori assunti) ---
 m_h, K_rig = 1.0, 2e4
 K_D_rig = 2 * 0.2 * np.sqrt(m_h * K_rig)
 x, xd = -gap, v_a
@@ -58,8 +58,9 @@ ax[1].set_title('Scostamento dal riferimento'); ax[1].grid(True, alpha=0.4); ax[
 
 plt.tight_layout()
 plt.savefig('forza_avvicinamento.png', dpi=300, bbox_inches='tight')
-print(f"Picco forza (rigido):    {fA.max():.2f} N")
-print(f"Picco forza (impedenza): {fB.max():.2f} N")
-print(f"Stima analitica v_a*sqrt(M_d*k_eq) = {v_a*np.sqrt(M_d*k_eq):.2f} N")
-print(f"Forza a regime (rigido, impedenza): {fA[-1]:.2f} N, {fB[-1]:.2f} N")
+print(f"k_eq = {k_eq:.1f} N/m, Delta = {1e3 * Delta:.2f} mm")
+print(f"Rigido    : picco {fA.max():.2f} N, regime {fA[-1]:.2f} N, sovraelongazione {fA.max() - fA[-1]:.2f} N "
+      f"(regime atteso K_rig*k_c/(K_rig+k_c)*Delta = {K_rig * k_c / (K_rig + k_c) * Delta:.2f} N)")
+print(f"Impedenza : picco {fB.max():.2f} N, regime {fB[-1]:.2f} N, sovraelongazione {fB.max() - fB[-1]:.2f} N")
+print(f"Stima analitica v_a*sqrt(M_d*k_eq) = {v_a * np.sqrt(M_d * k_eq):.2f} N")
 plt.show()

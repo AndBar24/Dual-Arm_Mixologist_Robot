@@ -73,11 +73,11 @@ def analyze_manipulability(q, u_dir):
 # --- CONFIGURAZIONI NOTEVOLI ---
 u_shaking = np.array([np.cos(np.radians(45)), 0.0, np.sin(np.radians(45))])
 
-q_riposo = np.array([np.pi / 2, -np.pi / 10, 0, -np.pi / 1.7, 0, -np.pi / 4, 0])
-q_saluto = np.array([np.pi / 2, -np.pi / 10, 0, -np.pi / 1.7, 0.0, -np.pi / 4, 0])
-q_presa = np.array([-1.025, -2.764, -2.364, -1.840, -2.115, -1.180, -2.567])
-q_lift = np.array([np.pi / 2, -np.pi / 8, 0, -np.pi / 2, 0, -np.pi / 8, 0])
-q_versamento = np.array([np.pi / 2, -np.pi / 6, 0, -np.pi / 2.5, 0, -np.pi / 6, 0])
+q_riposo = np.array([np.pi / 2, -np.pi / 10, 0, -np.pi / 1.7, 0, -np.pi / 4, 0])  # q_R_0 [rad]
+q_saluto = np.array([0.553564, 0.360588, 0.008049, 1.144873, -0.001713, -1.510073, -0.560900])
+q_presa = np.array([-1.788514, -2.764087, -2.364146, -1.840586, -2.114695, -1.180515, -2.567280])  # q_R_grasp [rad]
+q_lift = np.array([-2.425637, -1.419111, -3.138401, -1.275871, -2.281310, -1.479190, -1.679364])   # q_R_lift [rad]
+q_versamento = np.array([4.405424, 4.026354, -2.211336, 5.041376, -0.527541, -1.402321, -3.541463])
 
 configurazioni = [
     ("Riposo $q_R^{(0)}$", q_riposo),

@@ -15,7 +15,7 @@ m_l0 = 0.30  # massa iniziale liquido in kg
 m_g = 0.30  # massa della pinza in kg
 g = 9.81  # accelerazione di gravità
 d_C = 0.025  # distanza baricentro shaker lungo z_S [m]
-r_s = 0.05  # braccio di presa della mano lungo y_S [m]
+r_s = 0.04  # braccio di presa della mano lungo y_S [m]
 d_M = 0.10  # distanza della bocca dello shaker lungo z_S [m]
 theta_max = np.radians(100.0)  # Inclinazione massima (100 gradi)
 
@@ -94,7 +94,7 @@ def get_theta(t):
 
 
 # Postura iniziale del braccio destro (fine Task 2)
-q_R_current = np.array([np.pi / 2, -np.pi / 8, 0, -np.pi / 2, 0, -np.pi / 8, 0])
+q_R_current = np.array([-2.425637, -1.419111, -3.138401, -1.275871, -2.281310, -1.479190, -1.679364])
 
 dt = 0.01
 t_vec = np.arange(0, 9.5 + dt, dt)

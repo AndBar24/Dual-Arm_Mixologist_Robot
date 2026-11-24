@@ -119,6 +119,8 @@ else:
     print("Limite massimo di iterazioni raggiunto.")
 
 q_R_final = q.copy()
+print("q_saluto = np.array([" + ", ".join(f"{x:.6f}" for x in q_R_final) + "])")
+
 
 print(f"Posizione finale p_e = [{p_e[0]:.4f}, {p_e[1]:.4f}, {p_e[2]:.4f}] m")
 # Normalizzazione angoli tra -180 e 180 gradi
@@ -229,33 +231,6 @@ ax.plot(p_wave_trajectory[:, 0], p_wave_trajectory[:, 1], p_wave_trajectory[:, 2
 # Aggiorniamo la legenda per includere la traiettoria
 legend_elements.append(Line2D([0], [0], color='orange', linewidth=2.0, linestyle=':', label='Traiettoria'))
 ax.legend(handles=legend_elements, loc='upper right', fontsize=9, frameon=True, facecolor='white', framealpha=0.9)
-f_wave = 0.5  # Frequenza in Hz
-A_wave = np.radians(25)  # Ampiezza di 25 gradi
-t_total = 6.0  # 3 cicli completi a 0.5 Hz richiedono 6 secondi
-time_steps = np.linspace(0, t_total, int(t_total / dt))
-
-# Il giunto 5 corrisponde all'indice 4 dell'array
-q_R_5_base = q_R_final[4]
-q_wave = q_R_final.copy()
-p_wave_trajectory = []
-
-for t in time_steps:
-    # Legge di moto sinusoidale imposta direttamente sul giunto 5
-    q_wave[4] = q_R_5_base + A_wave * np.sin(2 * np.pi * f_wave * t)
-
-    # Calcola la cinematica diretta per tracciare lo spostamento della mano
-    frames_wave = compute_kinematics(q_wave, T_0_R)
-    p_wave_trajectory.append(frames_wave[-1][0:3, 3])
-
-p_wave_trajectory = np.array(p_wave_trajectory)
-
-# Aggiungiamo la traiettoria (l'arco descritto dalla pinza) al grafico 3D
-ax.plot(p_wave_trajectory[:, 0], p_wave_trajectory[:, 1], p_wave_trajectory[:, 2],
-        color='orange', linewidth=2.0, linestyle=':', label='Traiettoria Saluto')
-
-# Aggiorniamo la legenda per includere la traiettoria
-ax.legend(handles=legend_elements, loc='upper right', fontsize=9, frameon=True, facecolor='white', framealpha=0.9)
-
 
 plt.savefig("plot_saluto.png", dpi=300, bbox_inches='tight')
 plt.show()
