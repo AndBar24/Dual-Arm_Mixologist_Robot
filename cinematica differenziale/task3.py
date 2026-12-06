@@ -309,7 +309,7 @@ print(f"Posizione mano a theta_max: {np.round(traj_hand[np.argmax(th_hist)], 4)}
 print("\nSimulazione completata. Generazione dei grafici in corso...")
 
 
-# --- 6. FUNZIONI HELPER PER IL PLOT (stile Task 2) ---
+# --- 6. FUNZIONI HELPER PER IL PLOT ---
 def plot_arm(ax, frames, color_links, color_tcp, alpha_val=1.0):
     pts = np.array([T[0:3, 3] for T in frames])
     ax.plot(pts[:-1, 0], pts[:-1, 1], pts[:-1, 2], color=color_links, linewidth=2.5,

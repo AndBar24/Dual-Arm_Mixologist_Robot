@@ -1,5 +1,5 @@
 """
-Controllo del moto - Task 1 (Cap. 8): PD decentralizzato, PD + gravità, CTC sul robot simulato
+Controllo del moto - Task 1: PD decentralizzato, PD + gravità, CTC sul robot simulato
 (B, C, Fv, g della Sez. 7: eq. 7.10 / 7.13, parametri di Tabella 7.1).
 """
 import numpy as np
@@ -181,7 +181,7 @@ def clik_step(q, q_ref, v_cart, T_base, k_n=0.5, k_dls=0.03, e=None, K=None):
 
 
 # =====================================================================
-# IMPOSTAZIONE DELLA SIMULAZIONE (Sez. 8.1)
+# IMPOSTAZIONE DELLA SIMULAZIONE
 # =====================================================================
 DT = 0.005                 # passo = periodo di campionamento del controllore
 T_END = 7.6

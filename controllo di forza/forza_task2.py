@@ -2,6 +2,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 from forza_common import simulate, stats, F_D, F_MIN, T_lift
 
+# Task 2 con controllo di forza (PI): A_s = 0.10 m, m_S = 0.6 kg, f_d = 1.5 f_min
 T_c = 0.5
 r = simulate('pi', T_c=T_c)
 t0_lift, t0_shake = T_c, T_c + T_lift
@@ -28,6 +29,7 @@ plt.tight_layout()
 plt.savefig('forza_task2.png', dpi=300, bbox_inches='tight')
 
 fmin, fmax, rms, Mmin = stats(r, t0_lift)
+print(f"f_min = {F_MIN:.2f} N, f_d = {F_D} N")
 print(f"Sollevamento+shaking: f_min={fmin:.2f} N, f_max={fmax:.2f} N, "
       f"errore efficace={rms:.2f} N, min M={Mmin:.2f}")
 for name, a, b in [('sollevamento', t0_lift, t0_shake), ('shaking', t0_shake, r['t'][-1] + 1)]:

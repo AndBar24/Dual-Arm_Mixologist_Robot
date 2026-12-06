@@ -224,11 +224,9 @@ for t in time_steps:
 
 p_wave_trajectory = np.array(p_wave_trajectory)
 
-# Aggiungiamo la traiettoria (l'arco descritto dalla pinza) al grafico 3D
 ax.plot(p_wave_trajectory[:, 0], p_wave_trajectory[:, 1], p_wave_trajectory[:, 2],
         color='orange', linewidth=2.0, linestyle=':', label='Traiettoria Saluto')
 
-# Aggiorniamo la legenda per includere la traiettoria
 legend_elements.append(Line2D([0], [0], color='orange', linewidth=2.0, linestyle=':', label='Traiettoria'))
 ax.legend(handles=legend_elements, loc='upper right', fontsize=9, frameon=True, facecolor='white', framealpha=0.9)
 
