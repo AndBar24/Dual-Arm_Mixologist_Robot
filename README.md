@@ -1,11 +1,11 @@
 # Dual-Arm Mixologist Robot — Fondamenti di Robotica
 
-Implementazione in **Python** della modellazione cinematica, statica, dinamica e delle leggi di controllo del moto e di forza per un **manipolatore bimanuale antropomorfo a 14 gradi di libertà** (due bracci ridondanti da 7 DoF ciascuno), sviluppata per il progetto d'esame di **Fondamenti di Robotica**[cite: 4, 8, 96].
+Implementazione in **Python** della modellazione cinematica, statica, dinamica e delle leggi di controllo del moto e di forza per un **manipolatore bimanuale antropomorfo a 14 gradi di libertà** (due bracci ridondanti da 7 DoF ciascuno), sviluppata per il progetto d'esame di **Fondamenti di Robotica**.
 
 Il progetto valida analiticamente e numericamente tre task operativi progressivi:
-1. **Task 1**: Saluto con la mano destra (raggiungimento in spazio operativo con proiezione nel nullo dello Jacobiano e oscillazione sinusoidale del polso)[cite: 22, 23, 27].
-2. **Task 2**: Presa bimanuale dello shaker, sollevamento con profilo polinomiale di quinto grado e shaking diagonale ad alta frequenza[cite: 22, 30, 32, 33].
-3. **Task 3**: Versamento del cocktail con rotazione attorno alla bocca dello shaker e variazione continua del carico utile[cite: 35, 36, 64].
+1. **Task 1**: Saluto con la mano destra (raggiungimento in spazio operativo con proiezione nel nullo dello Jacobiano e oscillazione sinusoidale del polso).
+2. **Task 2**: Presa bimanuale dello shaker, sollevamento con profilo polinomiale di quinto grado e shaking diagonale ad alta frequenza.
+3. **Task 3**: Versamento del cocktail con rotazione attorno alla bocca dello shaker e variazione continua del carico utile.
 
 ---
 
